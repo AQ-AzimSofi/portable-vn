@@ -33,6 +33,10 @@ TOKEN_PATH = DATA_DIR / "token.txt"
 FRAME_HEADER = b"\x00\x00\x00\x00"
 MAX_UNACKED_FRAMES = 2
 
+# Games read the mouse once per drawn frame, so hover and press must each last a few frames.
+HOVER_SECS = 0.05
+PRESS_SECS = 0.06
+
 
 def load_token():
     if TOKEN_PATH.exists():
@@ -53,6 +57,7 @@ class Viewer:
         self.unacked_frames = 0
         self.wake = asyncio.Event()
         self.inputs = asyncio.Queue()
+        self.held_since = {}
 
     def queue_message(self, message):
         self.messages.append(json.dumps(message))
@@ -152,6 +157,8 @@ class Remote:
 
     def remove_viewer(self, viewer):
         self.viewers.discard(viewer)
+        for _kind, name in viewer.held_since:
+            pc_input.set_button(name, "up")
         if self.viewers:
             return
         self.capture.has_viewers.clear()
@@ -169,6 +176,10 @@ class Remote:
         handlers = {
             "select": self.select_window,
             "focus": self.focus_window,
+            "move": self.move,
+            "button": self.button,
+            "click": self.click,
+            "scroll": self.scroll,
         }
         while True:
             message = await viewer.inputs.get()
@@ -177,6 +188,11 @@ class Remote:
             except (OSError, win32gui.error, KeyError, ValueError, TypeError):
                 traceback.print_exc()
 
+    def game_accepts_input(self):
+        """Input goes to whatever is in front, so never send it while another app is there."""
+        hwnd = self.capture.target_hwnd
+        return bool(hwnd) and win32gui.IsWindow(hwnd) and game_window.is_in_front(hwnd)
+
     async def select_window(self, _viewer, message):
         self.capture.target_hwnd = int(message["hwnd"])
         pc_input.bring_to_front(self.capture.target_hwnd)
@@ -184,6 +200,48 @@ class Remote:
     async def focus_window(self, _viewer, _message):
         if self.capture.target_hwnd:
             pc_input.bring_to_front(self.capture.target_hwnd)
+
+    def move_to(self, message):
+        region = self.capture.region
+        x_ratio = min(1, max(0, float(message["x"])))
+        y_ratio = min(1, max(0, float(message["y"])))
+        pc_input.move_mouse(
+            region.left + round(x_ratio * (region.width - 1)),
+            region.top + round(y_ratio * (region.height - 1)),
+        )
+
+    async def move(self, _viewer, message):
+        if self.game_accepts_input() and self.capture.region:
+            self.move_to(message)
+
+    async def button(self, viewer, message):
+        self.hold_or_release(viewer, ("button", message["button"]), message["state"])
+
+    async def click(self, viewer, message):
+        if not self.game_accepts_input() or not self.capture.region:
+            return
+        if "x" in message:
+            self.move_to(message)
+            await asyncio.sleep(HOVER_SECS)
+        await self.press(viewer, ("button", message["button"]))
+
+    async def scroll(self, _viewer, message):
+        if self.game_accepts_input() and self.capture.region:
+                pc_input.scroll(int(message["notches"]))
+
+    async def press(self, viewer, held_input):
+        self.hold_or_release(viewer, held_input, "down")
+        await asyncio.sleep(PRESS_SECS)
+        self.hold_or_release(viewer, held_input, "up")
+
+    def hold_or_release(self, viewer, held_input, state):
+        _kind, name = held_input
+        if state == "up" and held_input in viewer.held_since:
+            pc_input.set_button(name, "up")
+            del viewer.held_since[held_input]
+        if state == "down" and held_input not in viewer.held_since and self.game_accepts_input():
+            pc_input.set_button(name, "down")
+            viewer.held_since[held_input] = time.monotonic()
 
 
 def home_network_address():
