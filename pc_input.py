@@ -14,8 +14,18 @@ WHEEL_NOTCH = 120
 KEYS = {
     "ctrl": win32con.VK_CONTROL,
     "backspace": win32con.VK_BACK,
+    "shift": win32con.VK_SHIFT,
     "a": ord("A"),
+    "z": ord("Z"),
+    "x": ord("X"),
+    "left": win32con.VK_LEFT,
+    "right": win32con.VK_RIGHT,
+    "up": win32con.VK_UP,
+    "down": win32con.VK_DOWN,
 }
+
+# Without the extended flag, games that read scan codes see arrows as numpad keys.
+EXTENDED_KEYS = {"left", "right", "up", "down"}
 
 BUTTON_FLAGS = {
     ("left", "down"): win32con.MOUSEEVENTF_LEFTDOWN,
@@ -87,7 +97,8 @@ def scroll(notches):
 def set_key(name, state):
     virtual_key = KEYS[name]
     release_flag = win32con.KEYEVENTF_KEYUP if state == "up" else 0
-    send_key(virtual_key, win32api.MapVirtualKey(virtual_key, 0), release_flag)
+    extended_flag = win32con.KEYEVENTF_EXTENDEDKEY if name in EXTENDED_KEYS else 0
+    send_key(virtual_key, win32api.MapVirtualKey(virtual_key, 0), release_flag | extended_flag)
 
 
 def type_text(text):
