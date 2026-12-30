@@ -184,3 +184,36 @@ class Remote:
     async def focus_window(self, _viewer, _message):
         if self.capture.target_hwnd:
             pc_input.bring_to_front(self.capture.target_hwnd)
+
+
+def home_network_address():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        # Connecting a UDP socket sends nothing. It only picks the outgoing network.
+        probe.connect(("192.0.2.1", 9))
+        return probe.getsockname()[0]
+
+
+def print_link(label, address, token):
+    url = f"http://{address}:{PORT}/?token={token}"
+    print(f"\n{label}\n{url}")
+    code = qrcode.QRCode(border=2)
+    code.add_data(url)
+    code.print_ascii(invert=True)
+
+
+def main():
+    token = load_token()
+    remote = Remote(token)
+    app = web.Application()
+    app.router.add_get("/", remote.handle_page)
+    app.router.add_get("/socket", remote.handle_socket)
+    app.router.add_static("/static", STATIC_DIR)
+    app.on_startup.append(remote.start)
+
+    print_link("Same Wi-Fi as the PC:", home_network_address(), token)
+    print("\nAnyone with this link can control the selected window. Press Ctrl+C to stop.", flush=True)
+    web.run_app(app, host="0.0.0.0", port=PORT, print=None)
+
+
+if __name__ == "__main__":
+    main()
