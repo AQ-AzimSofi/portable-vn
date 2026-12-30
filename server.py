@@ -31,6 +31,7 @@ PORT = 47810
 STATIC_DIR = Path(__file__).parent / "static"
 DATA_DIR = Path(os.environ["LOCALAPPDATA"]) / "portable-vn"
 TOKEN_PATH = DATA_DIR / "token.txt"
+AUDIO_LOG_PATH = DATA_DIR / "phone-audio.log"
 
 FRAME_HEADER = b"\x00\x00\x00\x00"
 AUDIO_HEADER = b"\x01\x00\x00\x00"
@@ -57,8 +58,9 @@ def load_token():
 class Viewer:
     """One connected phone. Skips frames when the network is slow instead of falling behind."""
 
-    def __init__(self, websocket):
+    def __init__(self, websocket, address):
         self.websocket = websocket
+        self.address = address
         self.messages = collections.deque()
         self.audio = collections.deque(maxlen=MAX_QUEUED_AUDIO_CHUNKS)
         self.frame = None
@@ -161,7 +163,7 @@ class Remote:
         websocket = web.WebSocketResponse(heartbeat=10, compress=False)
         await websocket.prepare(request)
 
-        viewer = Viewer(websocket)
+        viewer = Viewer(websocket, request.remote)
         if self.audio_format is not None:
             viewer.queue_message({"type": "audio_format", **self.audio_format})
         viewer.queue_message({"type": "state", "state": self.state})
@@ -201,6 +203,10 @@ class Remote:
     def receive(self, viewer, message):
         if message["type"] == "ack":
             viewer.acknowledge_frame()
+            return
+        if message["type"] == "audio_report":
+            with AUDIO_LOG_PATH.open("a", encoding="utf-8") as log:
+                log.write(f"{time.strftime('%H:%M:%S')} {viewer.address} {json.dumps(message)}\n")
             return
         if message["type"] == "list_windows":
             viewer.queue_message({"type": "windows", "windows": game_window.list_windows()})

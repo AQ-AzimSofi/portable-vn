@@ -5,6 +5,7 @@ const MIN_AUDIO_CUSHION_SECS = 0.15;
 const MAX_AUDIO_CUSHION_SECS = 0.5;
 const AUDIO_CUSHION_STEP_SECS = 0.05;
 const MAX_EXTRA_AUDIO_DELAY_SECS = 0.25;
+const AUDIO_REPORT_INTERVAL_MS = 5000;
 const RECONNECT_DELAY_MS = 1000;
 
 const LONG_PRESS_MS = 350;
@@ -28,6 +29,7 @@ const textInput = byId("text-input");
 const painter = screen.getContext("2d", { alpha: false });
 
 const session = { started: false, socket: null, gameState: "no_window", audio: null, audioFormat: null, nextAudioTime: 0, audioCushionSecs: MIN_AUDIO_CUSHION_SECS };
+const audioReport = { played: 0, late: 0, dropped: 0 };
 
 const isConnected = () => session.socket?.readyState === WebSocket.OPEN;
 
@@ -66,10 +68,15 @@ const playAudio = (packet) => {
   const { audio, audioFormat } = session;
   if (audio?.state !== "running" || !audioFormat) return;
   const delay = session.nextAudioTime - audio.currentTime;
-  if (delay > session.audioCushionSecs + MAX_EXTRA_AUDIO_DELAY_SECS) return;
+  if (delay > session.audioCushionSecs + MAX_EXTRA_AUDIO_DELAY_SECS) {
+    audioReport.dropped += 1;
+    return;
+  }
+  audioReport.played += 1;
   const isLate = delay <= 0 && session.nextAudioTime > 0;
   if (isLate) {
     // Each late piece is an audible gap, so wait longer from now on to ride out slow Wi-Fi.
+    audioReport.late += 1;
     session.audioCushionSecs = Math.min(MAX_AUDIO_CUSHION_SECS, session.audioCushionSecs + AUDIO_CUSHION_STEP_SECS);
   }
 
@@ -157,6 +164,15 @@ const start = () => {
   openAudio(USUAL_PC_SAMPLE_RATE);
   connect();
   refreshOverlay();
+  setInterval(() => send({
+    type: "audio_report",
+    ...audioReport,
+    rate: session.audio.sampleRate,
+    pcRate: session.audioFormat?.rate,
+    state: session.audio.state,
+    cushionMs: Math.round(session.audioCushionSecs * 1000),
+    outputLatencyMs: Math.round((session.audio.outputLatency ?? 0) * 1000),
+  }), AUDIO_REPORT_INTERVAL_MS);
 };
 
 overlay.addEventListener("click", () => {
