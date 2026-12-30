@@ -215,6 +215,7 @@ class Remote:
             "button": self.button,
             "click": self.click,
             "scroll": self.scroll,
+            "key": self.key,
         }
         while True:
             message = await viewer.inputs.get()
@@ -274,6 +275,17 @@ class Remote:
         if self.game_accepts_input() and self.capture.region:
             await self.ensure_pointer_in_game()
             pc_input.scroll(int(message["notches"]))
+
+    async def key(self, viewer, message):
+        held_input = ("key", message["key"])
+        if message["state"] == "press":
+            await self.press(viewer, held_input)
+            return
+        if message["state"] == "up" and held_input in viewer.held_since:
+            # A quick tap can arrive as down and up together, too short for a game to notice.
+            held_secs = time.monotonic() - viewer.held_since[held_input]
+            await asyncio.sleep(max(0, PRESS_SECS - held_secs))
+        self.hold_or_release(viewer, held_input, message["state"])
 
     async def press(self, viewer, held_input):
         self.hold_or_release(viewer, held_input, "down")
