@@ -22,6 +22,8 @@ const stage = byId("stage");
 const screen = byId("screen");
 const overlay = byId("overlay");
 const windowDialog = byId("window-dialog");
+const textDialog = byId("text-dialog");
+const textInput = byId("text-input");
 const painter = screen.getContext("2d", { alpha: false });
 
 const session = { started: false, socket: null, gameState: "no_window", audio: null, audioFormat: null, nextAudioTime: 0, audioCushionSecs: MIN_AUDIO_CUSHION_SECS };
@@ -266,6 +268,7 @@ const toolbarActions = {
   menu: () => send({ type: "click", button: "right" }),
   "scroll-up": () => send({ type: "scroll", notches: 1 }),
   auto: () => pressKey("a"),
+  text: () => textDialog.showModal(),
 };
 
 byId("toolbar").addEventListener("click", ({ target }) => toolbarActions[target.dataset.action]?.());
@@ -281,3 +284,10 @@ const holdKeyWhileTouched = (button, key) => {
 };
 holdKeyWhileTouched(document.querySelector('[data-action="skip"]'), "ctrl");
 
+byId("text-send").addEventListener("click", () => {
+  send({ type: "text", text: textInput.value });
+  textInput.value = "";
+  textDialog.close();
+});
+byId("text-backspace").addEventListener("click", () => pressKey("backspace"));
+byId("text-close").addEventListener("click", () => textDialog.close());

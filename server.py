@@ -216,6 +216,7 @@ class Remote:
             "click": self.click,
             "scroll": self.scroll,
             "key": self.key,
+            "text": self.text,
         }
         while True:
             message = await viewer.inputs.get()
@@ -286,6 +287,10 @@ class Remote:
             held_secs = time.monotonic() - viewer.held_since[held_input]
             await asyncio.sleep(max(0, PRESS_SECS - held_secs))
         self.hold_or_release(viewer, held_input, message["state"])
+
+    async def text(self, _viewer, message):
+        if self.game_accepts_input():
+            pc_input.type_text(message["text"])
 
     async def press(self, viewer, held_input):
         self.hold_or_release(viewer, held_input, "down")

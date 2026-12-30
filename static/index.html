@@ -17,12 +17,22 @@
   <button data-action="scroll-up">Log</button>
   <button data-action="auto">Auto</button>
   <button data-action="skip">Skip</button>
+  <button data-action="text">Type</button>
 </nav>
 <div id="overlay"><p id="overlay-text">Tap to start</p></div>
 <dialog id="window-dialog">
   <h1>Choose the game window</h1>
   <div id="window-list"></div>
   <form method="dialog"><button>Cancel</button></form>
+</dialog>
+<dialog id="text-dialog">
+  <h1>Type into the game</h1>
+  <input id="text-input" type="text" autocomplete="off" autocapitalize="off">
+  <div class="row">
+    <button id="text-backspace">Backspace</button>
+    <button id="text-send">Send</button>
+    <button id="text-close">Close</button>
+  </div>
 </dialog>
 <script src="/static/app.js?v=5" type="module"></script>
 </body>

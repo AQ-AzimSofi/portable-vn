@@ -13,6 +13,7 @@ WHEEL_NOTCH = 120
 
 KEYS = {
     "ctrl": win32con.VK_CONTROL,
+    "backspace": win32con.VK_BACK,
     "a": ord("A"),
 }
 
@@ -87,6 +88,14 @@ def set_key(name, state):
     virtual_key = KEYS[name]
     release_flag = win32con.KEYEVENTF_KEYUP if state == "up" else 0
     send_key(virtual_key, win32api.MapVirtualKey(virtual_key, 0), release_flag)
+
+
+def type_text(text):
+    encoded = text.encode("utf-16-le")
+    for offset in range(0, len(encoded), 2):
+        code_unit = int.from_bytes(encoded[offset : offset + 2], "little")
+        send_key(0, code_unit, win32con.KEYEVENTF_UNICODE)
+        send_key(0, code_unit, win32con.KEYEVENTF_UNICODE | win32con.KEYEVENTF_KEYUP)
 
 
 def bring_to_front(hwnd):
