@@ -91,3 +91,22 @@ flowchart LR
 | `ruby.py` | Adds readings to Japanese text |
 | `game_plugin/`, `install_text_plugin.py` | The RPG Maker plugin and its installer |
 | `static/` | The phone page |
+
+## Security
+
+- **Keep the link private.** Anyone who has it can see and control any window they pick from the list.
+- On Wi-Fi the connection is plain HTTP, so use it only on a network you trust. Tailscale encrypts it.
+- Do not expose the port to the internet.
+- To get a new link, stop the server, delete `%LOCALAPPDATA%\portable-vn\token.txt` and start again.
+
+## Limits
+
+- The game has to stay in front, and it shares the mouse with whoever is using the PC.
+- Only the primary monitor is captured, and the PC must stay unlocked.
+- All PC sound is sent, not only the game's.
+- Every changed frame is a full JPEG. A constantly scrolling 1280x720 game needs about 50 to 60 Mbps, so mobile data is not practical. Visual novels need far less.
+- Not suited to games that need fast reactions.
+
+## License
+
+[MIT](LICENSE)
