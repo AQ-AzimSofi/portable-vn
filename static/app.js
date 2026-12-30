@@ -259,11 +259,25 @@ stage.addEventListener("touchcancel", () => {
   gesture.mode = "idle";
 });
 
+const pressKey = (key) => send({ type: "key", key, state: "press" });
+
 const toolbarActions = {
   windows: () => send({ type: "list_windows" }),
   menu: () => send({ type: "click", button: "right" }),
   "scroll-up": () => send({ type: "scroll", notches: 1 }),
+  auto: () => pressKey("a"),
 };
 
 byId("toolbar").addEventListener("click", ({ target }) => toolbarActions[target.dataset.action]?.());
+
+const holdKeyWhileTouched = (button, key) => {
+  const setHeld = (isHeld) => {
+    button.classList.toggle("held", isHeld);
+    send({ type: "key", key, state: isHeld ? "down" : "up" });
+  };
+  button.addEventListener("touchstart", () => setHeld(true));
+  button.addEventListener("touchend", () => setHeld(false));
+  button.addEventListener("touchcancel", () => setHeld(false));
+};
+holdKeyWhileTouched(document.querySelector('[data-action="skip"]'), "ctrl");
 
