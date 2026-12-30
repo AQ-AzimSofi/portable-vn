@@ -35,3 +35,21 @@ You need Windows 10 or 11, [Python 3.12](https://www.python.org/downloads/) and 
 4. Tap to start, tap again, and pick the game window.
 
 To hide Safari's bars, use Share > Add to Home Screen.
+
+## Controls
+
+| On the phone | In the game |
+| --- | --- |
+| Tap | Left click |
+| Drag | Drag, for sliders |
+| Press and hold, then slide | Move the pointer without clicking |
+| Two-finger tap, or **Menu** | Right click |
+| Two-finger slide | Mouse wheel |
+| **Log** | Mouse wheel up, usually the backlog |
+| **Auto** | `A`, auto-read in many games |
+| **Skip** (hold) | `Ctrl`, usually fast-forward |
+| **Type** | Type text, such as a character name |
+| **Pad** | Show or hide the D-pad (arrow keys), OK (`Z`), Back (`X`) and Dash (`Shift`) |
+| **Games** | Choose another window |
+
+What a key does is up to the game.
