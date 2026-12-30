@@ -8,6 +8,7 @@ import json
 import os
 import secrets
 import socket
+import subprocess
 import threading
 import time
 import traceback
@@ -251,6 +252,14 @@ def home_network_address():
         return probe.getsockname()[0]
 
 
+def tailscale_address():
+    try:
+        result = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=5)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() or None
+
+
 def print_link(label, address, token):
     url = f"http://{address}:{PORT}/?token={token}"
     print(f"\n{label}\n{url}")
@@ -269,6 +278,9 @@ def main():
     app.on_startup.append(remote.start)
 
     print_link("Same Wi-Fi as the PC:", home_network_address(), token)
+    tailscale = tailscale_address()
+    if tailscale:
+        print_link("Anywhere, with Tailscale turned on:", tailscale, token)
     print("\nAnyone with this link can control the selected window. Press Ctrl+C to stop.", flush=True)
     web.run_app(app, host="0.0.0.0", port=PORT, print=None)
 
