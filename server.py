@@ -19,6 +19,7 @@ PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 ctypes.windll.user32.SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)
 
 import qrcode
+import win32api
 import win32gui
 from aiohttp import WSMsgType, web
 
@@ -243,6 +244,15 @@ class Remote:
             region.top + round(y_ratio * (region.height - 1)),
         )
 
+    async def ensure_pointer_in_game(self):
+        """Clicks and scrolls land under the pointer, which may be over another window."""
+        region = self.capture.region
+        x, y = win32api.GetCursorPos()
+        if region.left <= x < region.right and region.top <= y < region.bottom:
+            return
+        self.move_to({"x": 0.5, "y": 0.5})
+        await asyncio.sleep(HOVER_SECS)
+
     async def move(self, _viewer, message):
         if self.game_accepts_input() and self.capture.region:
             self.move_to(message)
@@ -256,11 +266,13 @@ class Remote:
         if "x" in message:
             self.move_to(message)
             await asyncio.sleep(HOVER_SECS)
+        await self.ensure_pointer_in_game()
         await self.press(viewer, ("button", message["button"]))
 
     async def scroll(self, _viewer, message):
         if self.game_accepts_input() and self.capture.region:
-                pc_input.scroll(int(message["notches"]))
+            await self.ensure_pointer_in_game()
+            pc_input.scroll(int(message["notches"]))
 
     async def press(self, viewer, held_input):
         self.hold_or_release(viewer, held_input, "down")
