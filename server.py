@@ -245,6 +245,11 @@ class Remote:
             viewer.held_since[held_input] = time.monotonic()
 
 
+async def revalidate_static_files(_request, response):
+    # Safari would otherwise keep running an old copy of the page after an update.
+    response.headers.setdefault("Cache-Control", "no-cache")
+
+
 def home_network_address():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         # Connecting a UDP socket sends nothing. It only picks the outgoing network.
@@ -276,6 +281,7 @@ def main():
     app.router.add_get("/socket", remote.handle_socket)
     app.router.add_static("/static", STATIC_DIR)
     app.on_startup.append(remote.start)
+    app.on_response_prepare.append(revalidate_static_files)
 
     print_link("Same Wi-Fi as the PC:", home_network_address(), token)
     tailscale = tailscale_address()
