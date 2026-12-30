@@ -53,3 +53,19 @@ To hide Safari's bars, use Share > Add to Home Screen.
 | **Games** | Choose another window |
 
 What a key does is up to the game.
+
+## Text with ruby
+
+For RPG Maker MV and MZ games, a small plugin sends the current line to the phone. In portrait it appears above the game, with ruby over the kanji. Press and hold a word to look it up.
+
+Install it once per game, then restart the game:
+
+```powershell
+& "$env:LOCALAPPDATA\portable-vn\venv\Scripts\python.exe" install_text_plugin.py "D:\Games\some-game"
+```
+
+Add `--remove` to undo it. The installer keeps a backup of the game's plugin list.
+
+- It has been tested with one MV game. MZ support is written but untested.
+- Readings come from a dictionary, so some are wrong. For example, 市場 can show しじょう where いちば is meant.
+- Text inside images is not included.
