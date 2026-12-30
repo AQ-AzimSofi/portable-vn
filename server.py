@@ -24,7 +24,7 @@ from aiohttp import WSMsgType, web
 
 import game_window
 import pc_input
-from capture import ScreenCapture
+from capture import AudioCapture, ScreenCapture
 
 PORT = 47810
 STATIC_DIR = Path(__file__).parent / "static"
@@ -32,7 +32,9 @@ DATA_DIR = Path(os.environ["LOCALAPPDATA"]) / "portable-vn"
 TOKEN_PATH = DATA_DIR / "token.txt"
 
 FRAME_HEADER = b"\x00\x00\x00\x00"
+AUDIO_HEADER = b"\x01\x00\x00\x00"
 MAX_UNACKED_FRAMES = 2
+MAX_QUEUED_AUDIO_CHUNKS = 25
 
 # Games read the mouse once per drawn frame, so hover and press must each last a few frames.
 HOVER_SECS = 0.05
@@ -57,6 +59,7 @@ class Viewer:
     def __init__(self, websocket):
         self.websocket = websocket
         self.messages = collections.deque()
+        self.audio = collections.deque(maxlen=MAX_QUEUED_AUDIO_CHUNKS)
         self.frame = None
         self.unacked_frames = 0
         self.wake = asyncio.Event()
@@ -71,6 +74,10 @@ class Viewer:
         self.frame = jpeg
         self.wake.set()
 
+    def queue_audio(self, chunk):
+        self.audio.append(chunk)
+        self.wake.set()
+
     def acknowledge_frame(self):
         self.unacked_frames = max(0, self.unacked_frames - 1)
         self.wake.set()
@@ -81,6 +88,8 @@ class Viewer:
             self.wake.clear()
             while self.messages:
                 await self.websocket.send_str(self.messages.popleft())
+            while self.audio:
+                await self.websocket.send_bytes(AUDIO_HEADER + self.audio.popleft())
             if self.frame is None or self.unacked_frames >= MAX_UNACKED_FRAMES:
                 continue
             jpeg, self.frame = self.frame, None
@@ -94,6 +103,7 @@ class Remote:
         self.viewers = set()
         self.last_frame = None
         self.state = "no_window"
+        self.audio_format = None
         self.loop = None
         self.capture = ScreenCapture(
             on_frame=lambda jpeg: self.loop.call_soon_threadsafe(self.broadcast_frame, jpeg),
@@ -102,13 +112,18 @@ class Remote:
 
     async def start(self, _app):
         self.loop = asyncio.get_running_loop()
+        audio_capture = AudioCapture(
+            on_audio=lambda chunk: self.loop.call_soon_threadsafe(self.broadcast_audio, chunk),
+            on_format=lambda audio_format: self.loop.call_soon_threadsafe(self.broadcast_format, audio_format),
+        )
         threading.Thread(target=self.run_or_exit, args=(self.capture,), daemon=True).start()
+        threading.Thread(target=self.run_or_exit, args=(audio_capture,), daemon=True).start()
 
     def run_or_exit(self, capture):
         try:
             capture.run()
         except Exception:
-            # Without capture the phone would freeze, so stop visibly instead.
+            # Without capture the phone would freeze or go silent, so stop visibly instead.
             traceback.print_exc()
             os._exit(1)
 
@@ -116,6 +131,15 @@ class Remote:
         self.last_frame = jpeg
         for viewer in self.viewers:
             viewer.queue_frame(jpeg)
+
+    def broadcast_audio(self, chunk):
+        for viewer in self.viewers:
+            viewer.queue_audio(chunk)
+
+    def broadcast_format(self, audio_format):
+        self.audio_format = audio_format
+        for viewer in self.viewers:
+            viewer.queue_message({"type": "audio_format", **audio_format})
 
     def broadcast_state(self, state):
         self.state = state
@@ -137,6 +161,8 @@ class Remote:
         await websocket.prepare(request)
 
         viewer = Viewer(websocket)
+        if self.audio_format is not None:
+            viewer.queue_message({"type": "audio_format", **self.audio_format})
         viewer.queue_message({"type": "state", "state": self.state})
         if self.last_frame is not None and self.state == "live":
             viewer.queue_frame(self.last_frame)
