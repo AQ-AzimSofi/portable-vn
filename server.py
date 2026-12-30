@@ -41,3 +41,39 @@ def load_token():
     token = secrets.token_urlsafe(16)
     TOKEN_PATH.write_text(token)
     return token
+
+
+class Viewer:
+    """One connected phone. Skips frames when the network is slow instead of falling behind."""
+
+    def __init__(self, websocket):
+        self.websocket = websocket
+        self.messages = collections.deque()
+        self.frame = None
+        self.unacked_frames = 0
+        self.wake = asyncio.Event()
+        self.inputs = asyncio.Queue()
+
+    def queue_message(self, message):
+        self.messages.append(json.dumps(message))
+        self.wake.set()
+
+    def queue_frame(self, jpeg):
+        self.frame = jpeg
+        self.wake.set()
+
+    def acknowledge_frame(self):
+        self.unacked_frames = max(0, self.unacked_frames - 1)
+        self.wake.set()
+
+    async def send_forever(self):
+        while True:
+            await self.wake.wait()
+            self.wake.clear()
+            while self.messages:
+                await self.websocket.send_str(self.messages.popleft())
+            if self.frame is None or self.unacked_frames >= MAX_UNACKED_FRAMES:
+                continue
+            jpeg, self.frame = self.frame, None
+            self.unacked_frames += 1
+            await self.websocket.send_bytes(FRAME_HEADER + jpeg)
