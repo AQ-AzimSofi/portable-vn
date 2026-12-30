@@ -69,3 +69,25 @@ Add `--remove` to undo it. The installer keeps a backup of the game's plugin lis
 - It has been tested with one MV game. MZ support is written but untested.
 - Readings come from a dictionary, so some are wrong. For example, 市場 can show しじょう where いちば is meant.
 - Text inside images is not included.
+
+## How it works
+
+```mermaid
+flowchart LR
+    game[Game window] -->|picture| server[server.py]
+    speakers[PC sound] -->|copy of the output| server
+    plugin[RPG Maker plugin] -->|current line| server
+    server -->|JPEG, PCM, text| phone[Safari on iPhone]
+    phone -->|touches| server
+    server -->|mouse and keyboard| game
+```
+
+| File | Job |
+| --- | --- |
+| `server.py` | Serves the page, sends picture and sound, applies input |
+| `capture.py` | Captures the screen and the PC's sound |
+| `game_window.py` | Finds the game's window and its place on the screen |
+| `pc_input.py` | Sends mouse and keyboard input |
+| `ruby.py` | Adds readings to Japanese text |
+| `game_plugin/`, `install_text_plugin.py` | The RPG Maker plugin and its installer |
+| `static/` | The phone page |
