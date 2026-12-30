@@ -190,8 +190,9 @@ class Remote:
 
     def remove_viewer(self, viewer):
         self.viewers.discard(viewer)
-        for _kind, name in viewer.held_since:
-            pc_input.set_button(name, "up")
+        for kind, name in viewer.held_since:
+            release = pc_input.set_button if kind == "button" else pc_input.set_key
+            release(name, "up")
         if self.viewers:
             return
         self.capture.has_viewers.clear()
@@ -280,12 +281,13 @@ class Remote:
         self.hold_or_release(viewer, held_input, "up")
 
     def hold_or_release(self, viewer, held_input, state):
-        _kind, name = held_input
+        kind, name = held_input
+        apply = pc_input.set_button if kind == "button" else pc_input.set_key
         if state == "up" and held_input in viewer.held_since:
-            pc_input.set_button(name, "up")
+            apply(name, "up")
             del viewer.held_since[held_input]
         if state == "down" and held_input not in viewer.held_since and self.game_accepts_input():
-            pc_input.set_button(name, "down")
+            apply(name, "down")
             viewer.held_since[held_input] = time.monotonic()
 
 

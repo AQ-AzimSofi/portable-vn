@@ -11,6 +11,11 @@ INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
 WHEEL_NOTCH = 120
 
+KEYS = {
+    "ctrl": win32con.VK_CONTROL,
+    "a": ord("A"),
+}
+
 BUTTON_FLAGS = {
     ("left", "down"): win32con.MOUSEEVENTF_LEFTDOWN,
     ("left", "up"): win32con.MOUSEEVENTF_LEFTUP,
@@ -58,6 +63,11 @@ def send_mouse(flags, dx=0, dy=0, wheel=0):
     send(Input(INPUT_MOUSE, InputUnion(mouse=mouse)))
 
 
+def send_key(virtual_key, scan_code, flags):
+    keyboard = KeyboardInput(virtual_key, scan_code, flags, 0, 0)
+    send(Input(INPUT_KEYBOARD, InputUnion(keyboard=keyboard)))
+
+
 def move_mouse(x, y):
     # SendInput takes positions on the primary monitor as 0..65535, aimed at the pixel centre.
     dx = int((x + 0.5) * 65536 / win32api.GetSystemMetrics(win32con.SM_CXSCREEN))
@@ -71,6 +81,12 @@ def set_button(button, state):
 
 def scroll(notches):
     send_mouse(win32con.MOUSEEVENTF_WHEEL, wheel=notches * WHEEL_NOTCH)
+
+
+def set_key(name, state):
+    virtual_key = KEYS[name]
+    release_flag = win32con.KEYEVENTF_KEYUP if state == "up" else 0
+    send_key(virtual_key, win32api.MapVirtualKey(virtual_key, 0), release_flag)
 
 
 def bring_to_front(hwnd):
