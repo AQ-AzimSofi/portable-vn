@@ -26,6 +26,7 @@ from aiohttp import WSMsgType, web
 import game_window
 import pc_input
 from capture import AudioCapture, ScreenCapture
+from ruby import add_ruby, join_wrapped_lines
 
 PORT = 47810
 STATIC_DIR = Path(__file__).parent / "static"
@@ -107,6 +108,8 @@ class Remote:
         self.last_frame = None
         self.state = "no_window"
         self.audio_format = None
+        self.game_text = None
+        self.game_text_sent_at = 0
         self.loop = None
         self.capture = ScreenCapture(
             on_frame=lambda jpeg: self.loop.call_soon_threadsafe(self.broadcast_frame, jpeg),
@@ -157,6 +160,30 @@ class Remote:
             raise web.HTTPForbidden(text="Open the link printed by the server on the PC.")
         return web.FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
+    async def handle_text(self, request):
+        if not self.has_valid_token(request) or request.remote != "127.0.0.1":
+            raise web.HTTPForbidden()
+        message = await request.json()
+        # Requests can overtake each other while the game is skipping text.
+        if message["sentAt"] < self.game_text_sent_at:
+            return web.Response(status=204)
+        self.game_text_sent_at = message["sentAt"]
+        self.game_text = self.describe_text(message)
+        for viewer in self.viewers:
+            viewer.queue_message(self.game_text)
+        return web.Response(status=204)
+
+    def describe_text(self, message):
+        if message["kind"] == "choices":
+            shown = self.game_text or {"type": "text", "speaker": [], "text": []}
+            return {**shown, "choices": [add_ruby(choice) for choice in message["choices"]]}
+        return {
+            "type": "text",
+            "speaker": add_ruby(message["speaker"]),
+            "text": add_ruby(join_wrapped_lines(message["text"])),
+            "choices": [],
+        }
+
     async def handle_socket(self, request):
         if not self.has_valid_token(request):
             raise web.HTTPForbidden()
@@ -167,6 +194,8 @@ class Remote:
         if self.audio_format is not None:
             viewer.queue_message({"type": "audio_format", **self.audio_format})
         viewer.queue_message({"type": "state", "state": self.state})
+        if self.game_text is not None:
+            viewer.queue_message(self.game_text)
         if self.last_frame is not None and self.state == "live":
             viewer.queue_frame(self.last_frame)
         self.add_viewer(viewer)
@@ -348,6 +377,7 @@ def main():
     app = web.Application()
     app.router.add_get("/", remote.handle_page)
     app.router.add_get("/socket", remote.handle_socket)
+    app.router.add_post("/text", remote.handle_text)
     app.router.add_static("/static", STATIC_DIR)
     app.on_startup.append(remote.start)
     app.on_response_prepare.append(revalidate_static_files)
