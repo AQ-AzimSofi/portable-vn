@@ -77,3 +77,110 @@ class Viewer:
             jpeg, self.frame = self.frame, None
             self.unacked_frames += 1
             await self.websocket.send_bytes(FRAME_HEADER + jpeg)
+
+
+class Remote:
+    def __init__(self, token):
+        self.token = token
+        self.viewers = set()
+        self.last_frame = None
+        self.state = "no_window"
+        self.loop = None
+        self.capture = ScreenCapture(
+            on_frame=lambda jpeg: self.loop.call_soon_threadsafe(self.broadcast_frame, jpeg),
+            on_state=lambda state: self.loop.call_soon_threadsafe(self.broadcast_state, state),
+        )
+
+    async def start(self, _app):
+        self.loop = asyncio.get_running_loop()
+        threading.Thread(target=self.run_or_exit, args=(self.capture,), daemon=True).start()
+
+    def run_or_exit(self, capture):
+        try:
+            capture.run()
+        except Exception:
+            # Without capture the phone would freeze, so stop visibly instead.
+            traceback.print_exc()
+            os._exit(1)
+
+    def broadcast_frame(self, jpeg):
+        self.last_frame = jpeg
+        for viewer in self.viewers:
+            viewer.queue_frame(jpeg)
+
+    def broadcast_state(self, state):
+        self.state = state
+        for viewer in self.viewers:
+            viewer.queue_message({"type": "state", "state": state})
+
+    def has_valid_token(self, request):
+        return hmac.compare_digest(request.query.get("token", "").encode(), self.token.encode())
+
+    async def handle_page(self, request):
+        if not self.has_valid_token(request):
+            raise web.HTTPForbidden(text="Open the link printed by the server on the PC.")
+        return web.FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-store"})
+
+    async def handle_socket(self, request):
+        if not self.has_valid_token(request):
+            raise web.HTTPForbidden()
+        websocket = web.WebSocketResponse(heartbeat=10, compress=False)
+        await websocket.prepare(request)
+
+        viewer = Viewer(websocket)
+        viewer.queue_message({"type": "state", "state": self.state})
+        if self.last_frame is not None and self.state == "live":
+            viewer.queue_frame(self.last_frame)
+        self.add_viewer(viewer)
+        tasks = [
+            asyncio.create_task(viewer.send_forever()),
+            asyncio.create_task(self.apply_inputs(viewer)),
+        ]
+        try:
+            async for message in websocket:
+                if message.type == WSMsgType.TEXT:
+                    self.receive(viewer, json.loads(message.data))
+        finally:
+            for task in tasks:
+                task.cancel()
+            self.remove_viewer(viewer)
+        return websocket
+
+    def add_viewer(self, viewer):
+        self.viewers.add(viewer)
+        self.capture.has_viewers.set()
+
+    def remove_viewer(self, viewer):
+        self.viewers.discard(viewer)
+        if self.viewers:
+            return
+        self.capture.has_viewers.clear()
+
+    def receive(self, viewer, message):
+        if message["type"] == "ack":
+            viewer.acknowledge_frame()
+            return
+        if message["type"] == "list_windows":
+            viewer.queue_message({"type": "windows", "windows": game_window.list_windows()})
+            return
+        viewer.inputs.put_nowait(message)
+
+    async def apply_inputs(self, viewer):
+        handlers = {
+            "select": self.select_window,
+            "focus": self.focus_window,
+        }
+        while True:
+            message = await viewer.inputs.get()
+            try:
+                await handlers[message["type"]](viewer, message)
+            except (OSError, win32gui.error, KeyError, ValueError, TypeError):
+                traceback.print_exc()
+
+    async def select_window(self, _viewer, message):
+        self.capture.target_hwnd = int(message["hwnd"])
+        pc_input.bring_to_front(self.capture.target_hwnd)
+
+    async def focus_window(self, _viewer, _message):
+        if self.capture.target_hwnd:
+            pc_input.bring_to_front(self.capture.target_hwnd)
