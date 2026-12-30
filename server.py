@@ -38,6 +38,9 @@ MAX_UNACKED_FRAMES = 2
 HOVER_SECS = 0.05
 PRESS_SECS = 0.06
 
+ES_CONTINUOUS = 0x80000000
+ES_DISPLAY_REQUIRED = 0x00000002
+
 
 def load_token():
     if TOKEN_PATH.exists():
@@ -155,6 +158,8 @@ class Remote:
     def add_viewer(self, viewer):
         self.viewers.add(viewer)
         self.capture.has_viewers.set()
+        # A VN left on one page would otherwise let the monitor sleep, which stops capture.
+        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED)
 
     def remove_viewer(self, viewer):
         self.viewers.discard(viewer)
@@ -163,6 +168,7 @@ class Remote:
         if self.viewers:
             return
         self.capture.has_viewers.clear()
+        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
 
     def receive(self, viewer, message):
         if message["type"] == "ack":
