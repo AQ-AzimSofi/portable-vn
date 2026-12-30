@@ -1,4 +1,10 @@
+const AUDIO_PACKET = 1;
 const HEADER_BYTES = 4;
+const USUAL_PC_SAMPLE_RATE = 48000;
+const MIN_AUDIO_CUSHION_SECS = 0.15;
+const MAX_AUDIO_CUSHION_SECS = 0.5;
+const AUDIO_CUSHION_STEP_SECS = 0.05;
+const MAX_EXTRA_AUDIO_DELAY_SECS = 0.25;
 const RECONNECT_DELAY_MS = 1000;
 
 const LONG_PRESS_MS = 350;
@@ -18,7 +24,7 @@ const overlay = byId("overlay");
 const windowDialog = byId("window-dialog");
 const painter = screen.getContext("2d", { alpha: false });
 
-const session = { started: false, socket: null, gameState: "no_window" };
+const session = { started: false, socket: null, gameState: "no_window", audio: null, audioFormat: null, nextAudioTime: 0, audioCushionSecs: MIN_AUDIO_CUSHION_SECS };
 
 const isConnected = () => session.socket?.readyState === WebSocket.OPEN;
 
@@ -53,6 +59,51 @@ const drawFrame = async (jpegBytes) => {
   }
 };
 
+const playAudio = (packet) => {
+  const { audio, audioFormat } = session;
+  if (audio?.state !== "running" || !audioFormat) return;
+  const delay = session.nextAudioTime - audio.currentTime;
+  if (delay > session.audioCushionSecs + MAX_EXTRA_AUDIO_DELAY_SECS) return;
+  const isLate = delay <= 0 && session.nextAudioTime > 0;
+  if (isLate) {
+    // Each late piece is an audible gap, so wait longer from now on to ride out slow Wi-Fi.
+    session.audioCushionSecs = Math.min(MAX_AUDIO_CUSHION_SECS, session.audioCushionSecs + AUDIO_CUSHION_STEP_SECS);
+  }
+
+  const samples = new Int16Array(packet, HEADER_BYTES);
+  const frameCount = samples.length / audioFormat.channels;
+  const buffer = audio.createBuffer(audioFormat.channels, frameCount, audioFormat.rate);
+  for (let channel = 0; channel < audioFormat.channels; channel += 1) {
+    const output = buffer.getChannelData(channel);
+    for (let frame = 0; frame < frameCount; frame += 1) {
+      output[frame] = samples[frame * audioFormat.channels + channel] / 32768;
+    }
+  }
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  const startTime = delay > 0 ? session.nextAudioTime : audio.currentTime + session.audioCushionSecs;
+  source.start(startTime);
+  session.nextAudioTime = startTime + buffer.duration;
+};
+
+const resumeAudio = () => {
+  if (session.audio && session.audio.state !== "running") session.audio.resume();
+};
+
+// The rates must match: converting each short chunk separately leaves a click at every join.
+const openAudio = (sampleRate) => {
+  session.audio?.close();
+  session.audio = new AudioContext({ latencyHint: "interactive", sampleRate });
+  session.nextAudioTime = 0;
+  resumeAudio();
+};
+
+const useAudioFormat = ({ rate, channels }) => {
+  session.audioFormat = { rate, channels };
+  if (session.audio.sampleRate !== rate) openAudio(rate);
+};
+
 const showWindows = (windows) => {
   const buttons = windows.map(({ hwnd, title }) => {
     const button = document.createElement("button");
@@ -68,6 +119,7 @@ const showWindows = (windows) => {
 };
 
 const messageHandlers = {
+  audio_format: useAudioFormat,
   state: ({ state }) => { session.gameState = state; refreshOverlay(); },
   windows: ({ windows }) => showWindows(windows),
 };
@@ -78,6 +130,8 @@ const handlePacket = ({ data }) => {
     messageHandlers[message.type](message);
     return;
   }
+  const packetType = new Uint8Array(data, 0, 1)[0];
+  if (packetType === AUDIO_PACKET) return playAudio(data);
   drawFrame(new Uint8Array(data, HEADER_BYTES));
 };
 
@@ -95,6 +149,9 @@ const connect = () => {
 
 const start = () => {
   session.started = true;
+  // Without this, the iPhone's silent switch would mute the game.
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
+  openAudio(USUAL_PC_SAMPLE_RATE);
   connect();
   refreshOverlay();
 };
@@ -104,6 +161,9 @@ overlay.addEventListener("click", () => {
   if (session.gameState === "no_window") return send({ type: "list_windows" });
   send({ type: "focus" });
 });
+
+// iOS only allows sound to start or resume from inside a touch.
+document.addEventListener("touchend", resumeAudio);
 
 const positionInGame = (touch) => {
   const bounds = screen.getBoundingClientRect();
