@@ -1,18 +1,23 @@
-"""Captures the game's picture on a background thread."""
+"""Captures the game's picture and the PC's sound on background threads."""
 
 import threading
 import time
 
+import comtypes
 import cv2
 import dxcam
 import numpy
+import pyaudiowpatch
 import win32gui
+from pycaw.pycaw import AudioUtilities
 
 import game_window
 
 FRAME_INTERVAL_SECS = 1 / 30
 MAX_FRAME_HEIGHT = 1080
 JPEG_QUALITY = 82
+AUDIO_CHUNK_SECS = 0.02
+OUTPUT_CHECK_INTERVAL_SECS = 1
 
 
 def current_state(hwnd):
@@ -81,3 +86,60 @@ class ScreenCapture:
         if not encoded_ok:
             raise RuntimeError("JPEG encoding failed")
         self.on_frame(jpeg.tobytes())
+
+
+def default_output_id():
+    try:
+        return AudioUtilities.GetSpeakers().id
+    except comtypes.COMError:
+        # No output is plugged in right now.
+        return None
+
+
+class AudioCapture:
+    """Records what Windows plays, and follows the default output when it changes."""
+
+    def __init__(self, on_audio, on_format):
+        self.on_audio = on_audio
+        self.on_format = on_format
+
+    def run(self):
+        comtypes.CoInitialize()
+        while True:
+            output_id = default_output_id()
+            if output_id is not None:
+                self.record_until_output_changes(output_id)
+            time.sleep(OUTPUT_CHECK_INTERVAL_SECS)
+
+    def record_until_output_changes(self, output_id):
+        # PyAudio lists devices only when created, so each output needs a new instance.
+        audio = pyaudiowpatch.PyAudio()
+        try:
+            stream = self.open_stream(audio)
+            while default_output_id() == output_id and stream.is_active():
+                time.sleep(OUTPUT_CHECK_INTERVAL_SECS)
+        except (OSError, LookupError) as error:
+            print(f"Sound capture will retry: {error}", flush=True)
+        finally:
+            audio.terminate()
+
+    def open_stream(self, audio):
+        device = audio.get_default_wasapi_loopback()
+        rate = int(device["defaultSampleRate"])
+        channels = device["maxInputChannels"]
+
+        def handle_chunk(chunk, _frame_count, _time_info, _status):
+            self.on_audio(chunk)
+            return (None, pyaudiowpatch.paContinue)
+
+        self.on_format({"rate": rate, "channels": channels})
+        print(f"Sound from: {device['name']}", flush=True)
+        return audio.open(
+            format=pyaudiowpatch.paInt16,
+            channels=channels,
+            rate=rate,
+            input=True,
+            input_device_index=device["index"],
+            frames_per_buffer=int(rate * AUDIO_CHUNK_SECS),
+            stream_callback=handle_chunk,
+        )
