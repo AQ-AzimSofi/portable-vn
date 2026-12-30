@@ -18,7 +18,16 @@
   <button data-action="auto">Auto</button>
   <button data-action="skip">Skip</button>
   <button data-action="text">Type</button>
+  <button data-action="pad">Pad</button>
 </nav>
+<section id="pad" hidden>
+  <div id="direction-pad"><span>▲</span><span>◀</span><span>▶</span><span>▼</span></div>
+  <div id="pad-buttons">
+    <button data-hold-key="shift">Dash</button>
+    <button data-hold-key="x">Back</button>
+    <button data-hold-key="z">OK</button>
+  </div>
+</section>
 <div id="overlay"><p id="overlay-text">Tap to start</p></div>
 <dialog id="window-dialog">
   <h1>Choose the game window</h1>

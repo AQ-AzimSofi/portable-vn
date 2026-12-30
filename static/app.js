@@ -11,6 +11,7 @@ const LONG_PRESS_MS = 350;
 const TWO_FINGER_TAP_MS = 350;
 const DRAG_THRESHOLD_PX = 10;
 const SCROLL_STEP_PX = 28;
+const DIRECTION_DEAD_ZONE_PX = 14;
 
 const STATE_MESSAGES = {
   no_window: "Tap to choose a game",
@@ -261,6 +262,13 @@ stage.addEventListener("touchcancel", () => {
   gesture.mode = "idle";
 });
 
+const pad = byId("pad");
+const setPadVisible = (isVisible) => {
+  pad.hidden = !isVisible;
+  document.body.classList.toggle("has-pad", isVisible);
+};
+setPadVisible(localStorage.getItem("isPadVisible") === "true");
+
 const pressKey = (key) => send({ type: "key", key, state: "press" });
 
 const toolbarActions = {
@@ -269,6 +277,10 @@ const toolbarActions = {
   "scroll-up": () => send({ type: "scroll", notches: 1 }),
   auto: () => pressKey("a"),
   text: () => textDialog.showModal(),
+  pad: () => {
+    setPadVisible(pad.hidden);
+    localStorage.setItem("isPadVisible", String(!pad.hidden));
+  },
 };
 
 byId("toolbar").addEventListener("click", ({ target }) => toolbarActions[target.dataset.action]?.());
@@ -283,6 +295,35 @@ const holdKeyWhileTouched = (button, key) => {
   button.addEventListener("touchcancel", () => setHeld(false));
 };
 holdKeyWhileTouched(document.querySelector('[data-action="skip"]'), "ctrl");
+document.querySelectorAll("[data-hold-key]").forEach((button) => holdKeyWhileTouched(button, button.dataset.holdKey));
+
+const directionPad = byId("direction-pad");
+
+const directionAt = (touch) => {
+  const bounds = directionPad.getBoundingClientRect();
+  const x = touch.clientX - bounds.left - bounds.width / 2;
+  const y = touch.clientY - bounds.top - bounds.height / 2;
+  if (Math.hypot(x, y) < DIRECTION_DEAD_ZONE_PX) return "";
+  if (Math.abs(x) > Math.abs(y)) return x > 0 ? "right" : "left";
+  return y > 0 ? "down" : "up";
+};
+
+const setDirection = (direction) => {
+  const previous = directionPad.dataset.direction ?? "";
+  if (direction === previous) return;
+  directionPad.dataset.direction = direction;
+  if (previous) send({ type: "key", key: previous, state: "up" });
+  if (direction) send({ type: "key", key: direction, state: "down" });
+};
+
+const followFinger = (event) => {
+  event.preventDefault();
+  setDirection(directionAt(event.targetTouches[0]));
+};
+directionPad.addEventListener("touchstart", followFinger, { passive: false });
+directionPad.addEventListener("touchmove", followFinger, { passive: false });
+directionPad.addEventListener("touchend", () => setDirection(""));
+directionPad.addEventListener("touchcancel", () => setDirection(""));
 
 byId("text-send").addEventListener("click", () => {
   send({ type: "text", text: textInput.value });
