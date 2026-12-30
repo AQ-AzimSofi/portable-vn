@@ -9,6 +9,15 @@ button:active, button.held { background: #4a63d8; }
 #toolbar { position: relative; z-index: 1; width: 58px; display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; }
 #toolbar button { flex: 1; min-height: 0; font-size: 13px; padding: 0; }
 
+#text-panel { display: none; }
+#text-panel, #text-panel * { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+#text-panel rt { font-size: 0.5em; color: #aeb9ff; -webkit-user-select: none; user-select: none; }
+#speaker { margin: 0 0 4px; color: #ffcf7a; font-size: 17px; }
+#speaker:empty { display: none; }
+#line { margin: 0; font-size: 21px; line-height: 2; white-space: pre-line; }
+#choices { margin: 8px 0 0; padding-left: 20px; font-size: 19px; line-height: 2; }
+#choices:empty { display: none; }
+
 #pad[hidden] { display: none; }
 #direction-pad, #pad-buttons { position: fixed; bottom: 14px; opacity: 0.6; touch-action: none; }
 #direction-pad { left: 14px; width: 144px; height: 144px; border-radius: 50%; background: #26262b; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; font-size: 20px; }
@@ -37,6 +46,9 @@ dialog button { width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 12p
 @media (orientation: portrait) {
   body { flex-direction: column; }
   #stage { justify-content: center; }
+  .has-text #text-panel { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; }
+  .has-text #stage { flex: none; }
+  .has-text.has-pad #stage { margin-bottom: 166px; }
   #direction-pad, #pad-buttons { bottom: 150px; }
   #pad-buttons { right: 14px; }
   #toolbar { width: 100%; height: 124px; display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: calc(6px + env(safe-area-inset-bottom)); }

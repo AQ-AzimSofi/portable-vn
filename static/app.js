@@ -128,7 +128,29 @@ const showWindows = (windows) => {
   if (!windowDialog.open) windowDialog.showModal();
 };
 
+const toRubyNodes = (pieces) => pieces.map(([text, reading]) => {
+  if (!reading) return document.createTextNode(text);
+  const ruby = document.createElement("ruby");
+  const annotation = document.createElement("rt");
+  annotation.textContent = reading;
+  ruby.append(text, annotation);
+  return ruby;
+});
+
+const showText = ({ speaker, text, choices }) => {
+  document.body.classList.add("has-text");
+  byId("speaker").replaceChildren(...toRubyNodes(speaker));
+  byId("line").replaceChildren(...toRubyNodes(text));
+  byId("choices").replaceChildren(...choices.map((choice) => {
+    const item = document.createElement("li");
+    item.append(...toRubyNodes(choice));
+    return item;
+  }));
+  byId("text-panel").scrollTop = 0;
+};
+
 const messageHandlers = {
+  text: showText,
   audio_format: useAudioFormat,
   state: ({ state }) => { session.gameState = state; refreshOverlay(); },
   windows: ({ windows }) => showWindows(windows),
